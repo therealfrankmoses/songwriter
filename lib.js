@@ -1,0 +1,134 @@
+// Pure helpers for Rhyme Builder: no DOM, no network.
+// Kept separate so they can be tested with Node (see the bottom of the file).
+
+// Datamuse returns definitions as "pos<TAB>text".
+function parseDef(raw) {
+  const [pos, ...rest] = String(raw).split("\t");
+  return rest.length ? { pos, text: rest.join("\t") } : { pos: "", text: String(raw) };
+}
+
+// ARPAbet vowels carry stress digits: 1 = primary, 2 = secondary, 0 = unstressed.
+// Collapse to a pattern of "1" (stressed) and "0" (unstressed), e.g. "happy" -> "10".
+function stressPattern(pron) {
+  if (!pron) return null;
+  const vowels = pron.split(" ").filter((p) => /\d/.test(p));
+  if (!vowels.length) return null;
+  return vowels.map((v) => (v.endsWith("0") ? "0" : "1")).join("");
+}
+
+// Turn a raw Datamuse item (requested with md=psfd) into a friendly object.
+function parseEntry(item) {
+  const tags = item.tags || [];
+  const find = (prefix) => {
+    const tag = tags.find((t) => t.startsWith(prefix));
+    return tag === undefined ? null : tag.slice(prefix.length);
+  };
+  const syl = find("syl:");
+  const pron = find("pron:");
+  const freq = find("f:");
+  return {
+    word: item.word,
+    syllables: syl === null ? null : Number(syl),
+    stress: stressPattern(pron),
+    frequency: freq === null ? 0 : Number(freq),
+    defs: (item.defs || []).map(parseDef),
+  };
+}
+
+const VOWELS = "aeiouy";
+const isVowel = (c) => VOWELS.includes(c);
+
+// Approximate syllable split based on spelling (Datamuse gives only a count).
+// Rules: a single consonant between vowels starts the next syllable; a cluster of
+// two or more consonants splits after its first letter; a final "-e" after a
+// consonant is silent and joins the previous syllable.
+function splitSyllables(word) {
+  const w = String(word).toLowerCase().replace(/[^a-z]/g, "");
+  if (!w) return [];
+
+  const runs = [];
+  for (let i = 0; i < w.length; ) {
+    if (isVowel(w[i])) {
+      let j = i;
+      while (j < w.length && isVowel(w[j])) j++;
+      runs.push([i, j]);
+      i = j;
+    } else {
+      i++;
+    }
+  }
+  if (runs.length <= 1) return [w];
+
+  const cuts = [];
+  for (let r = 0; r < runs.length - 1; r++) {
+    const consonants = runs[r + 1][0] - runs[r][1];
+    cuts.push(consonants === 1 ? runs[r][1] : runs[r][1] + 1);
+  }
+
+  const parts = [];
+  let start = 0;
+  for (const cut of cuts) {
+    parts.push(w.slice(start, cut));
+    start = cut;
+  }
+  parts.push(w.slice(start));
+
+  // Silent final "e" (cake, table): fold the last piece into the previous one.
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && /^[^aeiouy]e$/.test(last)) {
+    parts.splice(parts.length - 2, 2, parts[parts.length - 2] + last);
+  }
+  return parts;
+}
+
+// The part of a word that carries its rhyme, by spelling: "light" -> "ight", "cake" -> "ake".
+function rhymeKey(word) {
+  const w = String(word).toLowerCase().replace(/[^a-z]/g, "");
+  const match = w.match(/[aeiouy]+[^aeiouy]*e?$/);
+  return match ? match[0] : w;
+}
+
+// Last word of a line, cleaned up for lookups.
+function lastWord(line) {
+  const words = String(line).trim().split(/\s+/).filter(Boolean);
+  return words.length ? words[words.length - 1].replace(/[^a-zA-Z']/g, "").toLowerCase() : "";
+}
+
+// Datamuse frequency is occurrences per million words.
+function frequencyLabel(f) {
+  if (f >= 20) return "very common";
+  if (f >= 2) return "common";
+  if (f > 0) return "uncommon";
+  return "rare or not listed";
+}
+
+// Syllable filter: 0 = any, 1-3 = exact, 4 = four or more.
+function syllableOk(entry, filter) {
+  if (!filter) return true;
+  if (entry.syllables === null) return false;
+  return filter === 4 ? entry.syllables >= 4 : entry.syllables === filter;
+}
+
+function posName(pos) {
+  const names = { n: "noun", v: "verb", adj: "adjective", adv: "adverb", prep: "preposition" };
+  return names[pos] || pos;
+}
+
+function byFrequency(a, b) {
+  return b.frequency - a.frequency;
+}
+
+if (typeof module !== "undefined") {
+  module.exports = {
+    parseDef,
+    stressPattern,
+    parseEntry,
+    splitSyllables,
+    rhymeKey,
+    lastWord,
+    frequencyLabel,
+    syllableOk,
+    posName,
+    byFrequency,
+  };
+}

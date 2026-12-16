@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rhyme Builder</title>
+  <meta name="description" content="Find rhymes, check spelling and build your verse line by line.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Rhyme Builder</h1>
+    <p class="tagline">Find rhymes, break down syllables, play with words, then build your verse.</p>
+  </header>
+
+  <main>
+    <section class="card" id="lab">
+      <h2>Word Lab</h2>
+      <form id="lab-form" class="row">
+        <input id="word-input" type="text" placeholder="Type a word, e.g. light" autocomplete="off" required>
+        <select id="syllable-filter" aria-label="Syllable count">
+          <option value="0">Any syllables</option>
+          <option value="1">1 syllable</option>
+          <option value="2">2 syllables</option>
+          <option value="3">3 syllables</option>
+          <option value="4">4+ syllables</option>
+        </select>
+        <button type="submit">Analyze</button>
+      </form>
+      <p id="lab-status" class="status" aria-live="polite"></p>
+      <div id="spelling" class="panel" hidden></div>
+      <div id="analysis" class="panel" hidden></div>
+      <div id="rhymes" class="panel" hidden></div>
+      <div id="wordplay" class="panel" hidden></div>
+      <div id="detail" class="panel detail" hidden></div>
+    </section>
+
+    <section class="card" id="builder">
+      <h2>Verse builder</h2>
+      <p class="hint">Write lines, then press <strong>Rhymes</strong> on a line to see suggestions for its last word. Click a suggestion to swap it in as that line's last word.</p>
+      <div id="lines"></div>
+      <div class="row">
+        <button id="add-line" type="button">+ Add line</button>
+        <button id="check-spelling" type="button" class="ghost">Check spelling</button>
+        <button id="copy-verse" type="button" class="ghost">Copy verse</button>
+        <button id="clear-verse" type="button" class="ghost">Clear</button>
+      </div>
+      <div id="spell-report" class="spell-report"></div>
+      <p id="scheme" class="scheme"></p>
+      <p class="hint">The rhyme scheme is an approximation based on word endings.</p>
+    </section>
+  </main>
+
+  <footer>
+    Rhyme data from <a href="https://www.datamuse.com/api/" target="_blank" rel="noopener">Datamuse</a>.
+    Pop-culture links open web searches.
+  </footer>
+
+  <script src="lib.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
