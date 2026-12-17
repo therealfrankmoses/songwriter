@@ -28,6 +28,7 @@ const el = {
   depth: $("depth"),
   closeVowels: $("close-vowels"),
   sharedMode: $("shared-mode"),
+  assonance: $("assonance"),
   checkSpelling: $("check-spelling"),
   copySong: $("copy-song"),
   clearSong: $("clear-song"),
@@ -408,6 +409,7 @@ function analyzeSong(text) {
   const windowSize = DEPTH_WINDOW[depth] || 1;
   const bySection = el.scope.value === "section";
   const close = el.closeVowels.checked;
+  const assonance = el.assonance.checked;
 
   let offset = 0;
   let sectionId = 0;
@@ -437,6 +439,12 @@ function analyzeSong(text) {
     for (const t of line.tokens) {
       const key = unitKey([t.text], "word", close);
       if (key) addUnit(prefix + key, [t], line, t.text.toLowerCase(), 1);
+      // Assonance: same stressed vowel, any ending. Priority 0 so full rhymes keep their own color.
+      if (assonance) {
+        const phones = phonemesFor(t.text.replace(/'/g, "").toLowerCase());
+        const vowel = phones ? stressedVowel(phones) : null;
+        if (vowel) addUnit(`${prefix}V:${vowel}`, [t], line, t.text.toLowerCase(), 0);
+      }
     }
     if (windowSize > 1) {
       const win = line.tokens.slice(-windowSize);
@@ -473,11 +481,16 @@ function analyzeSong(text) {
 // Colored ranges: either the rhyming part of each word, or the whole word.
 function highlightsFor(analysis) {
   const wholeWord = el.colorMode.value === "word";
-  return analysis.colored.map(({ token: t, color }) => ({
-    start: wholeWord ? t.start : t.end - Math.min(t.text.length, rhymeKey(t.text).length),
-    end: t.end,
-    cls: `c${color}`,
-  }));
+  return analysis.colored.map(({ token: t, color, priority }) => {
+    if (wholeWord) return { start: t.start, end: t.end, cls: `c${color}` };
+    if (priority === 0) {
+      // Vowel-only match: highlight the shared vowel letters, not the ending.
+      const vowel = t.text.match(/[aeiouy]+/i);
+      const start = t.start + (vowel ? vowel.index : 0);
+      return { start, end: start + (vowel ? vowel[0].length : t.text.length), cls: `c${color}` };
+    }
+    return { start: t.end - Math.min(t.text.length, rhymeKey(t.text).length), end: t.end, cls: `c${color}` };
+  });
 }
 
 // Shared sound pieces: two different words that both contain the same letters (at least two,
@@ -618,7 +631,7 @@ el.editor.addEventListener("scroll", () => {
   el.backdrop.scrollTop = el.editor.scrollTop;
 });
 
-for (const control of [el.colorMode, el.scope, el.depth, el.closeVowels, el.sharedMode]) {
+for (const control of [el.colorMode, el.scope, el.depth, el.closeVowels, el.sharedMode, el.assonance]) {
   control.addEventListener("change", renderEditor);
 }
 

@@ -140,6 +140,16 @@ function rhymeSignature(phones, depth = "word", closeVowels = false) {
   return out.join(" ");
 }
 
+// The main stressed vowel of a word, without its stress digit ("blessed" -> "EH").
+// Used for assonance: words that share a vowel sound but end differently.
+function stressedVowel(phones) {
+  let vowel = null;
+  for (const p of phones) {
+    if (/[12]$/.test(p)) vowel = p.replace(/\d$/, "");
+  }
+  return vowel;
+}
+
 // Frequency label; Datamuse frequency is occurrences per million words.
 function frequencyLabel(f) {
   if (f >= 20) return "very common";
@@ -173,6 +183,7 @@ if (typeof module !== "undefined") {
     rhymeKey,
     lastWord,
     rhymeSignature,
+    stressedVowel,
     frequencyLabel,
     syllableOk,
     posName,
