@@ -7,7 +7,6 @@
   --accent-soft: #f0e9ff;
   --accent-ink: #4b1fa8;
   --border: #e4dfd5;
-  --warn: #b45309;
 }
 
 [hidden] { display: none !important; }
@@ -169,35 +168,121 @@ a.chip.link { background: #eef2ff; color: #3730a3; }
   flex-wrap: wrap;
 }
 
-.line {
-  display: grid;
-  grid-template-columns: 1.5rem 1fr auto auto;
-  gap: 0.5rem;
-  align-items: center;
-  margin-bottom: 0.6rem;
-}
+/* ---------- Song editor ---------- */
 
-.line-no {
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
   color: var(--muted);
-  text-align: right;
 }
 
-.line-suggestions {
-  grid-column: 2 / -1;
-  margin-top: 0.25rem;
+.toggles label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
-.line-suggestions:empty { display: none; }
+
+.toggles select {
+  padding: 0.35rem 0.5rem;
+  color: var(--ink);
+}
+
+/* The textarea sits on top of a highlighted copy of its text. The textarea's text is
+   transparent, so the colors show through while the caret and typing still work. */
+.editor-wrap {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.editor-layer {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 22rem;
+  margin: 0;
+  padding: 1rem;
+  font-family: ui-serif, Georgia, "Times New Roman", serif;
+  font-size: 1.05rem;
+  line-height: 1.7;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  border: 0;
+  tab-size: 4;
+}
+
+#backdrop {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  overflow-x: hidden;
+  overflow-y: scroll; /* same scrollbar width as the textarea, so the text wraps identically */
+  color: var(--ink);
+  pointer-events: none;
+  background: #fff;
+}
+
+#editor {
+  position: relative;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+  resize: vertical;
+  outline: none;
+  min-height: 12rem;
+  overflow-y: scroll;
+}
+
+#editor::placeholder {
+  color: var(--muted);
+}
+
+#backdrop mark {
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+.c0 { background: #ffd6e7; }
+.c1 { background: #cfe8ff; }
+.c2 { background: #d4f5d0; }
+.c3 { background: #ffe8b8; }
+.c4 { background: #e6d4ff; }
+.c5 { background: #c8f2ee; }
+
+.swatch {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 3px;
+  vertical-align: middle;
+  margin-right: 0.2rem;
+}
+.swatch { background: currentColor; }
+.rhyme-row.c0 .swatch { background: #ffd6e7; }
+.rhyme-row.c1 .swatch { background: #cfe8ff; }
+.rhyme-row.c2 .swatch { background: #d4f5d0; }
+.rhyme-row.c3 .swatch { background: #ffe8b8; }
+.rhyme-row.c4 .swatch { background: #e6d4ff; }
+.rhyme-row.c5 .swatch { background: #c8f2ee; }
+
+.summary {
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+.summary p { margin: 0.2rem 0; }
 
 .spell-report {
   margin-top: 0.75rem;
 }
 .spell-item { margin: 0.2rem 0; }
-
-.scheme {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  margin-top: 1rem;
-  min-height: 1.5em;
-}
 
 footer {
   text-align: center;
@@ -209,8 +294,6 @@ footer {
 a { color: var(--accent); }
 
 @media (max-width: 480px) {
-  .line { grid-template-columns: 1.25rem 1fr auto; }
-  .line .remove { grid-column: 3; }
-  .line-suggestions { grid-column: 1 / -1; }
   .kv { grid-template-columns: 1fr; }
+  .editor-layer { font-size: 1rem; }
 }

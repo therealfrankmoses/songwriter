@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Rhyme Builder</title>
-  <meta name="description" content="Find rhymes, check spelling and build your verse line by line.">
+  <meta name="description" content="Find rhymes, check spelling and write your song with rhymes color-coded as you type.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
     <h1>Rhyme Builder</h1>
-    <p class="tagline">Find rhymes, break down syllables, play with words, then build your verse.</p>
+    <p class="tagline">Find rhymes, break down syllables, play with words, then write your song.</p>
   </header>
 
   <main>
@@ -35,19 +35,50 @@
       <div id="detail" class="panel detail" hidden></div>
     </section>
 
-    <section class="card" id="builder">
-      <h2>Verse builder</h2>
-      <p class="hint">Write lines, then press <strong>Rhymes</strong> on a line to see suggestions for its last word. Click a suggestion to swap it in as that line's last word.</p>
-      <div id="lines"></div>
+    <section class="card" id="song">
+      <h2>Song editor</h2>
+      <p class="hint">Write your song as you normally would. Lines that rhyme are colored to match. Use lines like <code>[Verse 1]</code> to mark sections.</p>
+
+      <div class="toggles">
+        <label>
+          Color
+          <select id="color-mode">
+            <option value="syllables">Only the rhyming part</option>
+            <option value="word">Whole word</option>
+          </select>
+        </label>
+        <label>
+          Rhymes across
+          <select id="scope">
+            <option value="song">Whole song</option>
+            <option value="section">Each section</option>
+          </select>
+        </label>
+        <label>
+          Rhyme type
+          <select id="depth">
+            <option value="word">Last word</option>
+            <option value="phrase">Last two words</option>
+            <option value="syllable">Multisyllable</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="editor-wrap">
+        <div id="backdrop" class="editor-layer" aria-hidden="true"></div>
+        <textarea id="editor" class="editor-layer" spellcheck="false" placeholder="Start writing your song…"></textarea>
+      </div>
+
+      <div id="rhyme-summary" class="summary"></div>
+      <div id="unknown-words" class="summary"></div>
+
       <div class="row">
-        <button id="add-line" type="button">+ Add line</button>
         <button id="check-spelling" type="button" class="ghost">Check spelling</button>
-        <button id="copy-verse" type="button" class="ghost">Copy verse</button>
-        <button id="clear-verse" type="button" class="ghost">Clear</button>
+        <button id="copy-song" type="button" class="ghost">Copy song</button>
+        <button id="clear-song" type="button" class="ghost">Clear</button>
       </div>
       <div id="spell-report" class="spell-report"></div>
-      <p id="scheme" class="scheme"></p>
-      <p class="hint">The rhyme scheme is an approximation based on word endings.</p>
+      <p class="hint">Rhyme matching uses pronunciations from the Datamuse dictionary. Words it doesn't know are matched by spelling.</p>
     </section>
   </main>
 

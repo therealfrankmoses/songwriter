@@ -16,7 +16,7 @@ function stressPattern(pron) {
   return vowels.map((v) => (v.endsWith("0") ? "0" : "1")).join("");
 }
 
-// Turn a raw Datamuse item (requested with md=psfd) into a friendly object.
+// Turn a raw Datamuse item (requested with md=psfd or md=p) into a friendly object.
 function parseEntry(item) {
   const tags = item.tags || [];
   const find = (prefix) => {
@@ -30,6 +30,7 @@ function parseEntry(item) {
     word: item.word,
     syllables: syl === null ? null : Number(syl),
     stress: stressPattern(pron),
+    phonemes: pron ? pron.split(" ").filter(Boolean) : null,
     frequency: freq === null ? 0 : Number(freq),
     defs: (item.defs || []).map(parseDef),
   };
@@ -94,7 +95,41 @@ function lastWord(line) {
   return words.length ? words[words.length - 1].replace(/[^a-zA-Z']/g, "").toLowerCase() : "";
 }
 
-// Datamuse frequency is occurrences per million words.
+// Rhyme signature from a sequence of ARPAbet phonemes (for one word or several joined).
+//  - Stress is ignored (digits removed), so "light" and "night" match, and the stressed
+//    vowel and everything after it are kept.
+//  - depth "syllable" starts at the second-to-last stressed vowel, so the match covers
+//    two stressed syllables (multisyllable rhymes).
+//  - Other depths start at the last stressed vowel.
+// Returns null when there are no vowels at all.
+function rhymeSignature(phones, depth = "word") {
+  const isVowelPhone = (p) => /\d$/.test(p);
+  const stressed = [];
+  phones.forEach((p, i) => {
+    if (/[12]$/.test(p)) stressed.push(i);
+  });
+
+  let start;
+  if (stressed.length === 0) {
+    const vowels = [];
+    phones.forEach((p, i) => {
+      if (isVowelPhone(p)) vowels.push(i);
+    });
+    if (!vowels.length) return null;
+    start = vowels[vowels.length - 1];
+  } else if (depth === "syllable" && stressed.length >= 2) {
+    start = stressed[stressed.length - 2];
+  } else {
+    start = stressed[stressed.length - 1];
+  }
+
+  return phones
+    .slice(start)
+    .map((p) => p.replace(/\d$/, ""))
+    .join(" ");
+}
+
+// Frequency label; Datamuse frequency is occurrences per million words.
 function frequencyLabel(f) {
   if (f >= 20) return "very common";
   if (f >= 2) return "common";
@@ -126,6 +161,7 @@ if (typeof module !== "undefined") {
     splitSyllables,
     rhymeKey,
     lastWord,
+    rhymeSignature,
     frequencyLabel,
     syllableOk,
     posName,

@@ -13,10 +13,15 @@ A static web app for finding rhymes, breaking words into syllables, playing with
 - **Word details:** click any word to see its definition, opposite, associations, and search links.
 - **Pop culture:** Datamuse has no pop-culture data, so this section links to Wikipedia, Genius, and Know Your Meme searches for the word.
 
-**Verse builder**
-- Write lines, press **Rhymes** on a line to swap in a rhyme for its last word, and press **Check spelling** to flag words that may be misspelled.
-- The rhyme scheme (AABB-style) is approximate, based on word endings.
-- The verse is saved in your browser and can be copied as text.
+**Song editor**
+- Write the whole song in one editor. Lines that rhyme are colored to match as you type.
+- Toggles:
+  - **Color:** only the rhyming part of each word, or the whole word.
+  - **Rhymes across:** the whole song, or each section (lines like `[Verse 1]` start a section).
+  - **Rhyme type:** last word, last two words (phrase), or multisyllable (matches the last two stressed syllables).
+- A summary lists each rhyme group with its line numbers, and flags words that aren't in the pronunciation dictionary.
+- **Check spelling** flags possibly misspelled words in the song.
+- The song is saved in your browser, and you can copy it as text.
 
 ## Data sources
 

@@ -2,8 +2,12 @@
 
 const API = "https://api.datamuse.com/words";
 const SUGGEST_API = "https://api.datamuse.com/sug";
-const STORAGE_KEY = "rhyme-builder-verse";
+const SONG_KEY = "rhyme-builder-song";
+const OLD_VERSE_KEY = "rhyme-builder-verse";
 const LIMIT = 80;
+const COLOR_COUNT = 6;
+const WORD_RE = /[A-Za-z']+/g;
+const DEPTH_WINDOW = { word: 1, phrase: 2, syllable: 3 };
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,17 +21,18 @@ const el = {
   rhymes: $("rhymes"),
   wordplay: $("wordplay"),
   detail: $("detail"),
-  lines: $("lines"),
-  addLine: $("add-line"),
-  clearVerse: $("clear-verse"),
-  copyVerse: $("copy-verse"),
+  editor: $("editor"),
+  backdrop: $("backdrop"),
+  colorMode: $("color-mode"),
+  scope: $("scope"),
+  depth: $("depth"),
+  summary: $("rhyme-summary"),
+  unknown: $("unknown-words"),
   checkSpelling: $("check-spelling"),
+  copySong: $("copy-song"),
+  clearSong: $("clear-song"),
   spellReport: $("spell-report"),
-  scheme: $("scheme"),
 };
-
-let verse = loadVerse();
-let current = null; // results for the word being analyzed
 
 // ---------- Network ----------
 
@@ -37,7 +42,7 @@ async function dm(params) {
   return (await res.json()).map(parseEntry);
 }
 
-// Like dm, but returns [] on failure so one failed lookup doesn't empty the whole page.
+// Like dm, but returns [] on failure so one failed lookup doesn't empty the whole panel.
 async function soft(params) {
   try {
     return await dm(params);
@@ -77,6 +82,7 @@ function h(tag, props = {}, ...children) {
 
 const muted = (text) => h("p", { class: "muted" }, text);
 const chipRow = (chips) => h("div", { class: "chips" }, chips);
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function section(title, description, body) {
   return h(
@@ -121,9 +127,7 @@ function defsList(defs) {
   return h(
     "ul",
     { class: "defs" },
-    defs.slice(0, 5).map((d) =>
-      h("li", {}, d.pos ? h("em", {}, `${posName(d.pos)}: `) : null, d.text)
-    )
+    defs.slice(0, 5).map((d) => h("li", {}, d.pos ? h("em", {}, `${posName(d.pos)}: `) : null, d.text))
   );
 }
 
@@ -154,6 +158,8 @@ el.labForm.addEventListener("submit", (e) => {
 el.syllableFilter.addEventListener("change", () => {
   if (current) renderRhymes();
 });
+
+let current = null; // results for the word being analyzed
 
 function clearLab() {
   for (const panel of [el.spelling, el.analysis, el.detail, el.rhymes, el.wordplay]) {
@@ -219,9 +225,7 @@ function renderSpelling(word, suggestions) {
 function renderAnalysis() {
   const { word, entry } = current;
   const parts = splitSyllables(word);
-  const beat = entry.stress
-    ? [...entry.stress].map((s) => (s === "1" ? "●" : "○")).join(" ")
-    : "not listed";
+  const beat = entry.stress ? [...entry.stress].map((s) => (s === "1" ? "●" : "○")).join(" ") : "not listed";
 
   el.analysis.hidden = false;
   el.analysis.append(
@@ -285,9 +289,7 @@ function renderWordplay() {
     h("h3", {}, "Wordplay"),
     section(
       "Hidden rhymes",
-      key.length >= 3
-        ? `Words with "${key}" inside them, which you can play off.`
-        : "The ending is too short to search for hidden rhymes.",
+      key.length >= 3 ? `Words with "${key}" inside them, which you can play off.` : "The ending is too short to search for hidden rhymes.",
       listOrEmpty(uniqueWords(hidden.filter(notSelf)).sort(byFrequency), "None found.")
     ),
     section(
@@ -306,11 +308,7 @@ function renderWordplay() {
       "Words that sound the same, useful for puns.",
       listOrEmpty(uniqueWords(homs.filter(notSelf)), "None listed.")
     ),
-    section(
-      "Pop culture",
-      "Datamuse has no pop-culture data, so these open searches for the word.",
-      popCultureLinks(word)
-    )
+    section("Pop culture", "Datamuse has no pop-culture data, so these open searches for the word.", popCultureLinks(word))
   );
 }
 
@@ -346,150 +344,241 @@ async function openDetail(word) {
     h("h4", {}, "Definition"),
     defsList(entry.defs),
     section("Opposite", "", listOrEmpty(uniqueWords(ant.filter((e) => e.word !== word)), "No opposite listed.")),
-    section(
-      "Associations",
-      "",
-      listOrEmpty(uniqueWords(assoc.filter((e) => e.word !== word)).sort(byFrequency), "None listed.")
-    ),
+    section("Associations", "", listOrEmpty(uniqueWords(assoc.filter((e) => e.word !== word)).sort(byFrequency), "None listed.")),
     section("Pop culture", "", popCultureLinks(word))
   );
   el.detail.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-// ---------- Verse builder ----------
+// ---------- Song editor ----------
 
-function loadVerse() {
+const pronCache = new Map(); // lowercase word -> phonemes array, or null if not in the dictionary
+const pronPending = new Set();
+let renderTimer = null;
+let lookupTimer = null;
+
+function loadSong() {
+  const saved = localStorage.getItem(SONG_KEY);
+  if (saved !== null) return saved;
+  // Migrate the earlier line-by-line verse, if there is one.
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (Array.isArray(saved) && saved.length) return saved;
+    const old = JSON.parse(localStorage.getItem(OLD_VERSE_KEY));
+    if (Array.isArray(old)) return old.join("\n");
   } catch {
-    // Corrupt or unavailable storage: start fresh.
+    // Ignore unreadable storage.
   }
-  return ["", "", "", ""];
+  return "";
 }
 
-function saveVerse() {
+function saveSong() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(verse));
+    localStorage.setItem(SONG_KEY, el.editor.value);
   } catch {
-    // Storage may be blocked; the verse still works for this session.
+    // Storage may be blocked; the song still works for this session.
   }
 }
 
-function replaceLastWord(line, newWord) {
-  const trimmed = line.trimEnd();
-  const idx = trimmed.search(/\S+$/);
-  return idx === -1 ? newWord : trimmed.slice(0, idx) + newWord;
+// Pronunciation for one word, if known. Uses the cache only.
+function phonemesFor(word) {
+  return pronCache.get(word) || null;
 }
 
-function renderLines() {
-  el.lines.innerHTML = "";
-  verse.forEach((text, i) => {
-    const input = h("input", { type: "text", placeholder: `Line ${i + 1}`, "aria-label": `Line ${i + 1}` });
-    input.value = text;
-    input.addEventListener("input", () => {
-      verse[i] = input.value;
-      saveVerse();
-      updateScheme();
-    });
+// Signature for a run of words (the window at a line's end), using pronunciations when all are known.
+// Falls back to spelling for words the dictionary doesn't know.
+function signatureFor(words, depth) {
+  const cleaned = words.map((w) => w.replace(/'/g, "").toLowerCase());
+  const prons = cleaned.map(phonemesFor);
+  if (prons.every(Boolean)) {
+    const sig = rhymeSignature(prons.flat(), depth);
+    if (sig) return sig;
+  }
+  const key = rhymeKey(cleaned[cleaned.length - 1]);
+  return key.length >= 2 ? `~${key}` : null;
+}
 
-    const suggestions = h("div", { class: "line-suggestions" });
-    const rhymesBtn = h(
-      "button",
-      { type: "button", class: "ghost small", onclick: () => suggestForLine(i, input, suggestions) },
-      "Rhymes"
-    );
-    const removeBtn = h(
-      "button",
-      { type: "button", class: "ghost small remove", "aria-label": `Remove line ${i + 1}`, onclick: () => removeLine(i) },
-      "✕"
-    );
+// Parse the song into lines, find rhyming groups, and assign colors.
+function analyzeSong(text) {
+  const depth = el.depth.value;
+  const windowSize = DEPTH_WINDOW[depth] || 1;
+  const scopeBySection = el.scope.value === "section";
 
-    el.lines.append(h("div", { class: "line" }, h("span", { class: "line-no" }, i + 1), input, rhymesBtn, removeBtn, suggestions));
+  let offset = 0;
+  let sectionId = 0;
+  const lines = text.split("\n").map((raw, index) => {
+    const start = offset;
+    offset += raw.length + 1;
+    const isHeader = /^\s*\[.*\]\s*$/.test(raw);
+    if (isHeader) sectionId++;
+    const tokens = isHeader
+      ? []
+      : [...raw.matchAll(WORD_RE)].map((m) => ({ text: m[0], start: start + m.index, end: start + m.index + m[0].length }));
+    return { index, raw, isHeader, sectionId, tokens, window: tokens.slice(-windowSize), sig: null, key: null, color: null };
   });
-  updateScheme();
+
+  // Group lines by signature (and by section, if that scope is chosen).
+  const groups = new Map();
+  for (const line of lines) {
+    if (line.isHeader || !line.window.length) continue;
+    line.sig = signatureFor(line.window.map((t) => t.text), depth);
+    if (!line.sig) continue;
+    line.key = (scopeBySection ? `${line.sectionId}|` : "") + line.sig;
+    if (!groups.has(line.key)) groups.set(line.key, []);
+    groups.get(line.key).push(line);
+  }
+
+  // Groups with two or more lines are rhymes. Colors follow the order they first appear.
+  const summary = [];
+  const colorOf = new Map();
+  for (const line of lines) {
+    if (!line.key) continue;
+    const members = groups.get(line.key);
+    if (members.length < 2) continue;
+    if (!colorOf.has(line.key)) {
+      colorOf.set(line.key, colorOf.size % COLOR_COUNT);
+      summary.push({ color: colorOf.get(line.key), lines: members.map((m) => m.index + 1), ending: lastWord(members[0].raw) });
+    }
+    line.color = colorOf.get(line.key);
+  }
+
+  return { lines, summary };
 }
 
-async function suggestForLine(index, input, container) {
-  const word = lastWord(verse[index]);
-  container.innerHTML = "";
-  if (!word) {
-    container.append(muted("Write a word on this line first."));
+// Colored ranges: either the rhyming part of each window word, or the whole word.
+function highlightsFor(analysis) {
+  const wholeWord = el.colorMode.value === "word";
+  const highlights = [];
+  for (const line of analysis.lines) {
+    if (line.color === null) continue;
+    for (const t of line.window) {
+      const tail = Math.min(t.text.length, rhymeKey(t.text).length);
+      highlights.push({ start: wholeWord ? t.start : t.end - tail, end: t.end, color: line.color });
+    }
+  }
+  return highlights;
+}
+
+function buildBackdrop(text, highlights) {
+  let html = "";
+  let pos = 0;
+  for (const hl of [...highlights].sort((a, b) => a.start - b.start)) {
+    if (hl.start < pos) continue;
+    html += esc(text.slice(pos, hl.start)) + `<mark class="c${hl.color}">` + esc(text.slice(hl.start, hl.end)) + "</mark>";
+    pos = hl.end;
+  }
+  html += esc(text.slice(pos));
+  // A trailing newline collapses in a div; add a space so the last empty line keeps its height.
+  return html + (text.endsWith("\n") ? " " : "");
+}
+
+function renderSummary(analysis) {
+  el.summary.innerHTML = "";
+  if (!analysis.summary.length) {
+    el.summary.append(muted("No rhymes found yet. Keep writing, and check that words are spelled correctly."));
     return;
   }
-
-  container.append(muted(`Finding rhymes for "${word}"…`));
-  const rhymes = uniqueWords((await soft({ rel_rhy: word, md: "psf", max: 40 })).filter((e) => e.word !== word));
-  container.innerHTML = "";
-  if (!rhymes.length) {
-    container.append(muted(`No rhymes found for "${word}".`));
-    return;
-  }
-
-  container.append(
-    chipRow(
-      rhymes.map((e) =>
-        h(
-          "button",
-          {
-            type: "button",
-            class: "chip",
-            onclick: () => {
-              verse[index] = replaceLastWord(verse[index], e.word);
-              input.value = verse[index];
-              saveVerse();
-              updateScheme();
-              container.innerHTML = "";
-            },
-          },
-          e.word
-        )
+  for (const g of analysis.summary) {
+    el.summary.append(
+      h(
+        "p",
+        { class: `rhyme-row c${g.color}` },
+        h("span", { class: "swatch" }),
+        ` Lines ${g.lines.join(", ")}`,
+        h("span", { class: "muted" }, ` · ending "${g.ending}"`)
       )
-    )
-  );
+    );
+  }
 }
 
-function removeLine(index) {
-  verse.splice(index, 1);
-  if (!verse.length) verse.push("");
-  saveVerse();
-  renderLines();
+function renderUnknown() {
+  const words = new Set();
+  for (const m of el.editor.value.matchAll(WORD_RE)) {
+    const w = m[0].replace(/'/g, "").toLowerCase();
+    if (w && pronCache.get(w) === null) words.add(w);
+  }
+  el.unknown.innerHTML = "";
+  if (words.size) {
+    el.unknown.append(
+      muted(`Not in the pronunciation dictionary, so these are matched by spelling only: ${[...words].slice(0, 25).join(", ")}`)
+    );
+  }
 }
 
-el.addLine.addEventListener("click", () => {
-  verse.push("");
-  saveVerse();
-  renderLines();
-  el.lines.querySelector(".line:last-child input")?.focus();
+function renderEditor() {
+  const text = el.editor.value;
+  const analysis = analyzeSong(text);
+  el.backdrop.innerHTML = buildBackdrop(text, highlightsFor(analysis));
+  el.backdrop.scrollTop = el.editor.scrollTop;
+  renderSummary(analysis);
+  renderUnknown();
+  saveSong();
+}
+
+function scheduleLookups() {
+  clearTimeout(lookupTimer);
+  lookupTimer = setTimeout(async () => {
+    const words = new Set();
+    for (const m of el.editor.value.matchAll(WORD_RE)) {
+      const w = m[0].replace(/'/g, "").toLowerCase();
+      if (w && !pronCache.has(w) && !pronPending.has(w)) words.add(w);
+    }
+    const list = [...words].slice(0, 300);
+    list.forEach((w) => pronPending.add(w));
+    for (let i = 0; i < list.length; i += 8) {
+      await Promise.all(list.slice(i, i + 8).map(lookupPron));
+      renderEditor();
+    }
+  }, 500);
+}
+
+async function lookupPron(word) {
+  try {
+    const [entry] = await dm({ sp: word, md: "p", max: 1 });
+    pronCache.set(word, entry && entry.word === word && entry.phonemes ? entry.phonemes : null);
+  } catch {
+    // Leave it uncached so the next edit retries.
+  } finally {
+    pronPending.delete(word);
+  }
+}
+
+el.editor.addEventListener("input", () => {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(renderEditor, 120);
+  scheduleLookups();
 });
 
-el.clearVerse.addEventListener("click", () => {
-  if (!confirm("Clear the whole verse?")) return;
-  verse = ["", "", "", ""];
-  saveVerse();
-  renderLines();
+el.editor.addEventListener("scroll", () => {
+  el.backdrop.scrollTop = el.editor.scrollTop;
+});
+
+for (const control of [el.colorMode, el.scope, el.depth]) {
+  control.addEventListener("change", renderEditor);
+}
+
+el.clearSong.addEventListener("click", () => {
+  if (!confirm("Clear the whole song?")) return;
+  el.editor.value = "";
   el.spellReport.innerHTML = "";
+  renderEditor();
 });
 
-el.copyVerse.addEventListener("click", () => {
-  const text = verse.filter((l) => l.trim()).join("\n");
+el.copySong.addEventListener("click", () => {
+  const text = el.editor.value.trim();
   if (!text || !navigator.clipboard) return;
   navigator.clipboard.writeText(text).then(() => {
-    const original = el.copyVerse.textContent;
-    el.copyVerse.textContent = "Copied!";
-    setTimeout(() => (el.copyVerse.textContent = original), 900);
+    const original = el.copySong.textContent;
+    el.copySong.textContent = "Copied!";
+    setTimeout(() => (el.copySong.textContent = original), 900);
   });
 });
 
-// ---------- Spelling check for the verse ----------
+// ---------- Spelling check for the song ----------
 
-el.checkSpelling.addEventListener("click", checkVerseSpelling);
+el.checkSpelling.addEventListener("click", checkSongSpelling);
 
-async function checkVerseSpelling() {
+async function checkSongSpelling() {
   const words = [
-    ...new Set(
-      verse.flatMap((line) => (line.toLowerCase().match(/[a-z']+/g) || []).map((w) => w.replace(/'/g, "")))
-    ),
+    ...new Set([...el.editor.value.matchAll(WORD_RE)].map((m) => m[0].replace(/'/g, "").toLowerCase())),
   ].filter((w) => w.length > 1);
 
   el.spellReport.innerHTML = "";
@@ -539,21 +628,8 @@ async function checkVerseSpelling() {
   }
 }
 
-// ---------- Scheme ----------
-
-function updateScheme() {
-  const groups = new Map();
-  const labels = verse.map((line) => {
-    const word = lastWord(line);
-    if (!word) return "·";
-    const key = rhymeKey(word);
-    if (!groups.has(key)) groups.set(key, groups.size < 26 ? String.fromCharCode(65 + groups.size) : "*");
-    return groups.get(key);
-  });
-
-  const hasContent = verse.some((l) => l.trim());
-  el.scheme.textContent = hasContent ? `Scheme (approx.): ${labels.join(" ")}` : "";
-}
-
 // ---------- Init ----------
-renderLines();
+
+el.editor.value = loadSong();
+renderEditor();
+if (el.editor.value.trim()) scheduleLookups();
