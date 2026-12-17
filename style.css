@@ -266,19 +266,26 @@ a.chip.link { background: #eef2ff; color: #3730a3; }
 .c11 { background: #d8c3a5; } /* tan */
 
 /* Shared sound pieces are underlined in their own color instead of filled. */
-.piece { background: none; box-shadow: inset 0 -0.3em currentColor; }
-.p0 { color: #e0457f; }
-.p1 { color: #2f7fd6; }
-.p2 { color: #2fa54a; }
-.p3 { color: #e88a1a; }
-.p4 { color: #8a4fe0; }
-.p5 { color: #1ea89c; }
-.p6 { color: #d8b600; }
-.p7 { color: #e04848; }
-.p8 { color: #4b63d6; }
-.p9 { color: #7fb51a; }
-.p10 { color: #c24ed6; }
-.p11 { color: #9b7a4b; }
+/* Thin colored underline. The text itself stays the normal ink color. */
+#backdrop .piece {
+  background: none;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+#backdrop .p0 { text-decoration-color: #e0457f; }
+#backdrop .p1 { text-decoration-color: #2f7fd6; }
+#backdrop .p2 { text-decoration-color: #2fa54a; }
+#backdrop .p3 { text-decoration-color: #e88a1a; }
+#backdrop .p4 { text-decoration-color: #8a4fe0; }
+#backdrop .p5 { text-decoration-color: #1ea89c; }
+#backdrop .p6 { text-decoration-color: #d8b600; }
+#backdrop .p7 { text-decoration-color: #e04848; }
+#backdrop .p8 { text-decoration-color: #4b63d6; }
+#backdrop .p9 { text-decoration-color: #7fb51a; }
+#backdrop .p10 { text-decoration-color: #c24ed6; }
+#backdrop .p11 { text-decoration-color: #9b7a4b; }
 
 .swatch {
   display: inline-block;
