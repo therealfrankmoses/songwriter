@@ -110,7 +110,9 @@ function lastWord(line) {
 // Returns null when there are no vowels at all.
 // Close vowels: when "close vowels" is on, these front vowels count as the same sound,
 // so "tears," "years," and "fears" can rhyme even though their vowels differ slightly.
-const CLOSE_VOWEL_CLASS = { IH: "FRONT", EH: "FRONT", AE: "FRONT", IY: "FRONT", EY: "FRONT" };
+// Kept narrow on purpose: AE ("have") and EY ("pray") are different enough from IH/EH/IY
+// that they shouldn't match ("give" with "have," "pray" with "me").
+const CLOSE_VOWEL_CLASS = { IH: "CLOSE", EH: "CLOSE", IY: "CLOSE" };
 
 function rhymeSignature(phones, depth = "word", closeVowels = false) {
   const isVowelPhone = (p) => /\d$/.test(p);
