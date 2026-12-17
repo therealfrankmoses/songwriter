@@ -26,7 +26,8 @@ const el = {
   colorMode: $("color-mode"),
   scope: $("scope"),
   depth: $("depth"),
-  summary: $("rhyme-summary"),
+  closeVowels: $("close-vowels"),
+  sharedMode: $("shared-mode"),
   unknown: $("unknown-words"),
   checkSpelling: $("check-spelling"),
   copySong: $("copy-song"),
@@ -385,14 +386,14 @@ function phonemesFor(word) {
 
 // Rhyme key for a run of words: their joined pronunciations when all are known,
 // otherwise their spelling. Returns null when the run is too weak to rhyme on.
-function unitKey(words, depth) {
+function unitKey(words, depth, close = false) {
   const cleaned = words.map((w) => w.replace(/'/g, "").toLowerCase());
   const prons = cleaned.map(phonemesFor);
   if (prons.every(Boolean)) {
     const phones = prons.flat();
     // A rhyme needs a stressed vowel; without one the sound is too weak to match on.
     if (phones.some((p) => /[12]$/.test(p))) {
-      const sig = rhymeSignature(phones, depth);
+      const sig = rhymeSignature(phones, depth, close);
       if (sig) return sig;
     }
   }
@@ -407,6 +408,7 @@ function analyzeSong(text) {
   const depth = el.depth.value;
   const windowSize = DEPTH_WINDOW[depth] || 1;
   const bySection = el.scope.value === "section";
+  const close = el.closeVowels.checked;
 
   let offset = 0;
   let sectionId = 0;
@@ -434,12 +436,12 @@ function analyzeSong(text) {
     if (!line.tokens.length) continue;
     const prefix = bySection ? `${line.sectionId}|` : "";
     for (const t of line.tokens) {
-      const key = unitKey([t.text], "word");
+      const key = unitKey([t.text], "word", close);
       if (key) addUnit(prefix + key, [t], line, t.text.toLowerCase(), 1);
     }
     if (windowSize > 1) {
       const win = line.tokens.slice(-windowSize);
-      const key = unitKey(win.map((t) => t.text), depth);
+      const key = unitKey(win.map((t) => t.text), depth, close);
       if (key) addUnit(prefix + key, win, line, win.map((t) => t.text.toLowerCase()).join(" "), 2);
     }
   }
@@ -475,8 +477,82 @@ function highlightsFor(analysis) {
   return analysis.colored.map(({ token: t, color }) => ({
     start: wholeWord ? t.start : t.end - Math.min(t.text.length, rhymeKey(t.text).length),
     end: t.end,
-    color,
+    cls: `c${color}`,
   }));
+}
+
+// Shared sound pieces: two different words that both contain the same letters (at least two,
+// including a vowel) are linked, and that piece is underlined in each word.
+// Mode "last" looks only at each word's last syllable; "any" looks at the whole word.
+function sharedPiece(a, b) {
+  let best = null;
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < b.length; j++) {
+      let k = 0;
+      while (i + k < a.length && j + k < b.length && a[i + k] === b[j + k]) k++;
+      if (k >= 2 && (!best || k > best.len) && /[aeiouy]/.test(a.slice(i, i + k))) {
+        best = { len: k, ia: i, ib: j };
+      }
+    }
+  }
+  return best;
+}
+
+function piecesFor(analysis, mode) {
+  if (mode === "off") return [];
+
+  // Each distinct word, with every place it appears in the song.
+  const occurrences = new Map();
+  for (const line of analysis.lines) {
+    for (const t of line.tokens) {
+      if (t.text.includes("'")) continue; // apostrophes shift positions; skip those words
+      const word = t.text.toLowerCase();
+      if (!/^[a-z]+$/.test(word)) continue;
+      if (!occurrences.has(word)) occurrences.set(word, []);
+      occurrences.get(word).push(t);
+    }
+  }
+
+  // The part of each word that pieces can come from, and where it starts in the word.
+  const segments = new Map();
+  for (const word of occurrences.keys()) {
+    const seg = mode === "last" ? splitSyllables(word).slice(-1)[0] : word;
+    segments.set(word, { seg, offset: word.length - seg.length });
+  }
+
+  const words = [...occurrences.keys()];
+  const hits = new Map(); // word -> [{ pos, len, color }]
+  const colorOfPiece = new Map();
+  const addHit = (word, pos, len, piece) => {
+    if (!colorOfPiece.has(piece)) colorOfPiece.set(piece, colorOfPiece.size % COLOR_COUNT);
+    if (!hits.has(word)) hits.set(word, []);
+    hits.get(word).push({ pos, len, color: colorOfPiece.get(piece) });
+  };
+
+  for (let i = 0; i < words.length; i++) {
+    for (let j = i + 1; j < words.length; j++) {
+      const a = segments.get(words[i]);
+      const b = segments.get(words[j]);
+      const m = sharedPiece(a.seg, b.seg);
+      if (!m) continue;
+      const piece = a.seg.slice(m.ia, m.ia + m.len);
+      // A piece that is a whole syllable of either word ("in" in "in" vs "ing") is just a coincidence.
+      if (piece === a.seg || piece === b.seg) continue;
+      addHit(words[i], a.offset + m.ia, m.len, piece);
+      addHit(words[j], b.offset + m.ib, m.len, piece);
+    }
+  }
+
+  const out = [];
+  for (const [word, list] of hits) {
+    for (const t of occurrences.get(word)) {
+      for (const hit of list) {
+        const start = t.start + hit.pos;
+        out.push({ start, end: start + hit.len, cls: `p${hit.color} piece` });
+      }
+    }
+  }
+  return out;
 }
 
 function buildBackdrop(text, highlights) {
@@ -484,31 +560,12 @@ function buildBackdrop(text, highlights) {
   let pos = 0;
   for (const hl of [...highlights].sort((a, b) => a.start - b.start)) {
     if (hl.start < pos) continue;
-    html += esc(text.slice(pos, hl.start)) + `<mark class="c${hl.color}">` + esc(text.slice(hl.start, hl.end)) + "</mark>";
+    html += esc(text.slice(pos, hl.start)) + `<mark class="${hl.cls}">` + esc(text.slice(hl.start, hl.end)) + "</mark>";
     pos = hl.end;
   }
   html += esc(text.slice(pos));
   // A trailing newline collapses in a div; add a space so the last empty line keeps its height.
   return html + (text.endsWith("\n") ? " " : "");
-}
-
-function renderSummary(analysis) {
-  el.summary.innerHTML = "";
-  if (!analysis.summary.length) {
-    el.summary.append(muted("No rhymes found yet. Keep writing, and check that words are spelled correctly."));
-    return;
-  }
-  for (const g of analysis.summary) {
-    el.summary.append(
-      h(
-        "p",
-        {},
-        h("span", { class: `swatch c${g.color}` }),
-        ` ${g.words.join(", ")}`,
-        h("span", { class: "muted" }, ` · lines ${g.lines.join(", ")}`)
-      )
-    );
-  }
 }
 
 function renderUnknown() {
@@ -528,9 +585,13 @@ function renderUnknown() {
 function renderEditor() {
   const text = el.editor.value;
   const analysis = analyzeSong(text);
-  el.backdrop.innerHTML = buildBackdrop(text, highlightsFor(analysis));
+  const rhyme = highlightsFor(analysis);
+  // Shared pieces never overlap a rhyme highlight; the rhyme wins.
+  const pieces = piecesFor(analysis, el.sharedMode.value).filter(
+    (p) => !rhyme.some((r) => p.start < r.end && r.start < p.end)
+  );
+  el.backdrop.innerHTML = buildBackdrop(text, [...rhyme, ...pieces]);
   el.backdrop.scrollTop = el.editor.scrollTop;
-  renderSummary(analysis);
   renderUnknown();
   saveSong();
 }
@@ -573,7 +634,7 @@ el.editor.addEventListener("scroll", () => {
   el.backdrop.scrollTop = el.editor.scrollTop;
 });
 
-for (const control of [el.colorMode, el.scope, el.depth]) {
+for (const control of [el.colorMode, el.scope, el.depth, el.closeVowels, el.sharedMode]) {
   control.addEventListener("change", renderEditor);
 }
 

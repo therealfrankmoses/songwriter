@@ -62,6 +62,18 @@
             <option value="syllable">Multisyllable</option>
           </select>
         </label>
+        <label>
+          <input type="checkbox" id="close-vowels" checked>
+          Close vowels rhyme
+        </label>
+        <label>
+          Shared sounds
+          <select id="shared-mode">
+            <option value="last" selected>Last syllable</option>
+            <option value="any">Anywhere in the word</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
       </div>
 
       <div class="editor-wrap">
@@ -69,7 +81,6 @@
         <textarea id="editor" class="editor-layer" spellcheck="false" placeholder="Start writing your song…"></textarea>
       </div>
 
-      <div id="rhyme-summary" class="summary"></div>
       <div id="unknown-words" class="summary"></div>
 
       <div class="row">

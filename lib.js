@@ -108,7 +108,11 @@ function lastWord(line) {
 //    two stressed syllables (multisyllable rhymes).
 //  - Other depths start at the last stressed vowel.
 // Returns null when there are no vowels at all.
-function rhymeSignature(phones, depth = "word") {
+// Close vowels: when "close vowels" is on, these front vowels count as the same sound,
+// so "tears," "years," and "fears" can rhyme even though their vowels differ slightly.
+const CLOSE_VOWEL_CLASS = { IH: "FRONT", EH: "FRONT", AE: "FRONT", IY: "FRONT", EY: "FRONT" };
+
+function rhymeSignature(phones, depth = "word", closeVowels = false) {
   const isVowelPhone = (p) => /\d$/.test(p);
   const stressed = [];
   phones.forEach((p, i) => {
@@ -129,10 +133,9 @@ function rhymeSignature(phones, depth = "word") {
     start = stressed[stressed.length - 1];
   }
 
-  return phones
-    .slice(start)
-    .map((p) => p.replace(/\d$/, ""))
-    .join(" ");
+  const out = phones.slice(start).map((p) => p.replace(/\d$/, ""));
+  if (closeVowels && CLOSE_VOWEL_CLASS[out[0]]) out[0] = CLOSE_VOWEL_CLASS[out[0]];
+  return out.join(" ");
 }
 
 // Frequency label; Datamuse frequency is occurrences per million words.
