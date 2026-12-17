@@ -27,6 +27,7 @@ const el = {
   scope: $("scope"),
   depth: $("depth"),
   closeVowels: $("close-vowels"),
+  closeEndings: $("close-endings"),
   sharedMode: $("shared-mode"),
   assonance: $("assonance"),
   checkSpelling: $("check-spelling"),
@@ -386,17 +387,19 @@ function phonemesFor(word) {
 
 // Rhyme key for a run of words: their joined pronunciations when all are known,
 // otherwise their spelling. Returns null when the run is too weak to rhyme on.
-function unitKey(words, depth, close = false) {
+function unitKey(words, depth, close = false, closeEnd = false, allowSpelling = true) {
   const cleaned = words.map((w) => w.replace(/'/g, "").toLowerCase());
   const prons = cleaned.map(phonemesFor);
   if (prons.every(Boolean)) {
     const phones = prons.flat();
     // A rhyme needs a stressed vowel; without one the sound is too weak to match on.
     if (phones.some((p) => /[12]$/.test(p))) {
-      const sig = rhymeSignature(phones, depth, close);
+      const sig = rhymeSignature(phones, depth, close, closeEnd);
       if (sig) return sig;
     }
   }
+  // Phrases need pronunciations: a spelling fallback would just repeat the last word's own key.
+  if (!allowSpelling) return null;
   const key = rhymeKey(cleaned[cleaned.length - 1]);
   return key.length >= 3 ? `~${key}` : null;
 }
@@ -437,6 +440,7 @@ function analyzeSong(text) {
   const windowSize = DEPTH_WINDOW[depth] || 1;
   const bySection = el.scope.value === "section";
   const close = el.closeVowels.checked;
+  const closeEnd = el.closeEndings.checked;
   const assonance = el.assonance.checked;
 
   let offset = 0;
@@ -465,8 +469,9 @@ function analyzeSong(text) {
     if (!line.tokens.length) continue;
     const prefix = bySection ? `${line.sectionId}|` : "";
     for (const t of line.tokens) {
-      // Single-word rhymes are the "Last word" rule, so they only run in that mode.
-      const key = depth === "word" ? unitKey([t.text], "word", close) : null;
+      // Single-word rhymes run in "Last word" and "Multisyllable" (which adds to them).
+      // "Last two words" shows only phrase endings.
+      const key = depth !== "phrase" ? unitKey([t.text], "word", close, closeEnd) : null;
       if (key) addUnit(prefix + key, [t], line, t.text.toLowerCase(), 1);
       // Assonance: same stressed vowel, any ending. Priority 0 so full rhymes keep their own color.
       if (assonance) {
@@ -477,7 +482,7 @@ function analyzeSong(text) {
     }
     if (windowSize > 1) {
       const win = line.tokens.slice(-windowSize);
-      const key = unitKey(win.map((t) => t.text), depth, close);
+      const key = unitKey(win.map((t) => t.text), depth, close, closeEnd, false);
       if (key) {
         const shown = depth === "word" ? win : stressedSpan(win);
         addUnit(prefix + key, shown, line, shown.map((t) => t.text.toLowerCase()).join(" "), 2);
@@ -663,7 +668,7 @@ el.editor.addEventListener("scroll", () => {
   el.backdrop.scrollTop = el.editor.scrollTop;
 });
 
-for (const control of [el.colorMode, el.scope, el.depth, el.closeVowels, el.sharedMode, el.assonance]) {
+for (const control of [el.colorMode, el.scope, el.depth, el.closeVowels, el.closeEndings, el.sharedMode, el.assonance]) {
   control.addEventListener("change", renderEditor);
 }
 

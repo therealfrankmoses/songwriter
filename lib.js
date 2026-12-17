@@ -114,7 +114,7 @@ function lastWord(line) {
 // that they shouldn't match ("give" with "have," "pray" with "me").
 const CLOSE_VOWEL_CLASS = { IH: "CLOSE", EH: "CLOSE", IY: "CLOSE" };
 
-function rhymeSignature(phones, depth = "word", closeVowels = false) {
+function rhymeSignature(phones, depth = "word", closeVowels = false, closeEndings = false) {
   const isVowelPhone = (p) => /\d$/.test(p);
   const stressed = [];
   phones.forEach((p, i) => {
@@ -135,7 +135,18 @@ function rhymeSignature(phones, depth = "word", closeVowels = false) {
     start = stressed[stressed.length - 1];
   }
 
-  const out = phones.slice(start).map((p) => p.replace(/\d$/, ""));
+  const raw = phones.slice(start);
+  let out = raw.map((p) => p.replace(/\d$/, ""));
+  if (closeEndings) {
+    // Close endings: a final T or D after a consonant is optional ("-st" matches "-s"),
+    // and Z counts as S ("lose" matches "loss").
+    const n = out.length;
+    const vowelAt = (i) => /\d$/.test(raw[i]);
+    if (n >= 2 && (out[n - 1] === "T" || out[n - 1] === "D") && !vowelAt(n - 2)) {
+      out = out.slice(0, n - 1);
+    }
+    out = out.map((p) => (p === "Z" ? "S" : p));
+  }
   if (closeVowels && CLOSE_VOWEL_CLASS[out[0]]) out[0] = CLOSE_VOWEL_CLASS[out[0]];
   return out.join(" ");
 }
