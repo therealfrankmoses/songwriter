@@ -250,12 +250,19 @@ a.chip.link { background: #eef2ff; color: #3730a3; }
   padding: 0 1px;
 }
 
-.c0 { background: #ffd6e7; }
-.c1 { background: #cfe8ff; }
-.c2 { background: #d4f5d0; }
-.c3 { background: #ffe8b8; }
-.c4 { background: #e6d4ff; }
-.c5 { background: #c8f2ee; }
+/* One color per rhyme sound. Twelve hues that stay readable with dark text. */
+.c0 { background: #ffb3d1; }  /* pink */
+.c1 { background: #9fd3ff; }  /* blue */
+.c2 { background: #a6e8a0; }  /* green */
+.c3 { background: #ffc978; }  /* orange */
+.c4 { background: #cdb3ff; }  /* purple */
+.c5 { background: #8ee6df; }  /* teal */
+.c6 { background: #fff07a; }  /* yellow */
+.c7 { background: #ff9e9e; }  /* red */
+.c8 { background: #b7c8ff; }  /* indigo */
+.c9 { background: #d6f57e; }  /* lime */
+.c10 { background: #f2a6ff; } /* magenta */
+.c11 { background: #d8c3a5; } /* tan */
 
 .swatch {
   display: inline-block;
@@ -265,13 +272,6 @@ a.chip.link { background: #eef2ff; color: #3730a3; }
   vertical-align: middle;
   margin-right: 0.2rem;
 }
-.swatch { background: currentColor; }
-.rhyme-row.c0 .swatch { background: #ffd6e7; }
-.rhyme-row.c1 .swatch { background: #cfe8ff; }
-.rhyme-row.c2 .swatch { background: #d4f5d0; }
-.rhyme-row.c3 .swatch { background: #ffe8b8; }
-.rhyme-row.c4 .swatch { background: #e6d4ff; }
-.rhyme-row.c5 .swatch { background: #c8f2ee; }
 
 .summary {
   margin-top: 0.75rem;

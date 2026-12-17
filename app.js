@@ -5,7 +5,7 @@ const SUGGEST_API = "https://api.datamuse.com/sug";
 const SONG_KEY = "rhyme-builder-song";
 const OLD_VERSE_KEY = "rhyme-builder-verse";
 const LIMIT = 80;
-const COLOR_COUNT = 6;
+const COLOR_COUNT = 12;
 const WORD_RE = /[A-Za-z']+/g;
 const DEPTH_WINDOW = { word: 1, phrase: 2, syllable: 3 };
 
@@ -383,24 +383,30 @@ function phonemesFor(word) {
   return pronCache.get(word) || null;
 }
 
-// Signature for a run of words (the window at a line's end), using pronunciations when all are known.
-// Falls back to spelling for words the dictionary doesn't know.
-function signatureFor(words, depth) {
+// Rhyme key for a run of words: their joined pronunciations when all are known,
+// otherwise their spelling. Returns null when the run is too weak to rhyme on.
+function unitKey(words, depth) {
   const cleaned = words.map((w) => w.replace(/'/g, "").toLowerCase());
   const prons = cleaned.map(phonemesFor);
   if (prons.every(Boolean)) {
-    const sig = rhymeSignature(prons.flat(), depth);
-    if (sig) return sig;
+    const phones = prons.flat();
+    // A rhyme needs a stressed vowel; without one the sound is too weak to match on.
+    if (phones.some((p) => /[12]$/.test(p))) {
+      const sig = rhymeSignature(phones, depth);
+      if (sig) return sig;
+    }
   }
   const key = rhymeKey(cleaned[cleaned.length - 1]);
-  return key.length >= 2 ? `~${key}` : null;
+  return key.length >= 3 ? `~${key}` : null;
 }
 
-// Parse the song into lines, find rhyming groups, and assign colors.
+// Find rhyming words anywhere in the song, group them by sound, and assign a color per sound.
+// Every word is checked against the others (so "light" inside a line can rhyme with "night").
+// When the rhyme type covers more than one word, the line's ending phrase is checked as well.
 function analyzeSong(text) {
   const depth = el.depth.value;
   const windowSize = DEPTH_WINDOW[depth] || 1;
-  const scopeBySection = el.scope.value === "section";
+  const bySection = el.scope.value === "section";
 
   let offset = 0;
   let sectionId = 0;
@@ -412,49 +418,65 @@ function analyzeSong(text) {
     const tokens = isHeader
       ? []
       : [...raw.matchAll(WORD_RE)].map((m) => ({ text: m[0], start: start + m.index, end: start + m.index + m[0].length }));
-    return { index, raw, isHeader, sectionId, tokens, window: tokens.slice(-windowSize), sig: null, key: null, color: null };
+    return { index, raw, sectionId, tokens };
   });
 
-  // Group lines by signature (and by section, if that scope is chosen).
-  const groups = new Map();
-  for (const line of lines) {
-    if (line.isHeader || !line.window.length) continue;
-    line.sig = signatureFor(line.window.map((t) => t.text), depth);
-    if (!line.sig) continue;
-    line.key = (scopeBySection ? `${line.sectionId}|` : "") + line.sig;
-    if (!groups.has(line.key)) groups.set(line.key, []);
-    groups.get(line.key).push(line);
-  }
+  // Each unit is a word (priority 1) or a line-ending phrase (priority 2) that shares a sound key.
+  const groups = new Map(); // key -> { words: Set, units: [...] }
+  const addUnit = (key, tokens, line, label, priority) => {
+    if (!groups.has(key)) groups.set(key, { words: new Set(), units: [] });
+    const g = groups.get(key);
+    g.words.add(label);
+    g.units.push({ tokens, line, priority });
+  };
 
-  // Groups with two or more lines are rhymes. Colors follow the order they first appear.
-  const summary = [];
-  const colorOf = new Map();
   for (const line of lines) {
-    if (!line.key) continue;
-    const members = groups.get(line.key);
-    if (members.length < 2) continue;
-    if (!colorOf.has(line.key)) {
-      colorOf.set(line.key, colorOf.size % COLOR_COUNT);
-      summary.push({ color: colorOf.get(line.key), lines: members.map((m) => m.index + 1), ending: lastWord(members[0].raw) });
+    if (!line.tokens.length) continue;
+    const prefix = bySection ? `${line.sectionId}|` : "";
+    for (const t of line.tokens) {
+      const key = unitKey([t.text], "word");
+      if (key) addUnit(prefix + key, [t], line, t.text.toLowerCase(), 1);
     }
-    line.color = colorOf.get(line.key);
+    if (windowSize > 1) {
+      const win = line.tokens.slice(-windowSize);
+      const key = unitKey(win.map((t) => t.text), depth);
+      if (key) addUnit(prefix + key, win, line, win.map((t) => t.text.toLowerCase()).join(" "), 2);
+    }
   }
 
-  return { lines, summary };
+  // A group is a rhyme only if it has two or more different words; the same word repeated doesn't count.
+  // Groups are numbered in the order they first appear, so colors are stable as you type.
+  const valid = [...groups.values()]
+    .filter((g) => g.words.size >= 2)
+    .map((g) => ({ ...g, first: Math.min(...g.units.map((u) => u.tokens[0].start)) }))
+    .sort((a, b) => a.first - b.first);
+
+  const colored = new Map(); // token start -> { token, color, priority }
+  const summary = [];
+  valid.forEach((g, i) => {
+    const color = i % COLOR_COUNT;
+    const lineNums = new Set();
+    for (const unit of g.units) {
+      lineNums.add(unit.line.index + 1);
+      for (const t of unit.tokens) {
+        const prev = colored.get(t.start);
+        if (!prev || unit.priority >= prev.priority) colored.set(t.start, { token: t, color, priority: unit.priority });
+      }
+    }
+    summary.push({ color, words: [...g.words].slice(0, 8), lines: [...lineNums].sort((a, b) => a - b) });
+  });
+
+  return { lines, colored: [...colored.values()], summary };
 }
 
-// Colored ranges: either the rhyming part of each window word, or the whole word.
+// Colored ranges: either the rhyming part of each word, or the whole word.
 function highlightsFor(analysis) {
   const wholeWord = el.colorMode.value === "word";
-  const highlights = [];
-  for (const line of analysis.lines) {
-    if (line.color === null) continue;
-    for (const t of line.window) {
-      const tail = Math.min(t.text.length, rhymeKey(t.text).length);
-      highlights.push({ start: wholeWord ? t.start : t.end - tail, end: t.end, color: line.color });
-    }
-  }
-  return highlights;
+  return analysis.colored.map(({ token: t, color }) => ({
+    start: wholeWord ? t.start : t.end - Math.min(t.text.length, rhymeKey(t.text).length),
+    end: t.end,
+    color,
+  }));
 }
 
 function buildBackdrop(text, highlights) {
@@ -480,10 +502,10 @@ function renderSummary(analysis) {
     el.summary.append(
       h(
         "p",
-        { class: `rhyme-row c${g.color}` },
-        h("span", { class: "swatch" }),
-        ` Lines ${g.lines.join(", ")}`,
-        h("span", { class: "muted" }, ` · ending "${g.ending}"`)
+        {},
+        h("span", { class: `swatch c${g.color}` }),
+        ` ${g.words.join(", ")}`,
+        h("span", { class: "muted" }, ` · lines ${g.lines.join(", ")}`)
       )
     );
   }
