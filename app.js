@@ -5,7 +5,7 @@ const SUGGEST_API = "https://api.datamuse.com/sug";
 const SONG_KEY = "rhyme-builder-song";
 const OLD_VERSE_KEY = "rhyme-builder-verse";
 const LIMIT = 80;
-const COLOR_COUNT = 12;
+const COLOR_COUNT = 20;
 const WORD_RE = /[A-Za-z']+/g;
 const DEPTH_WINDOW = { word: 1, phrase: 2, syllable: 3 };
 
@@ -410,7 +410,11 @@ function stressedSpan(tokens) {
     return phones ? phones.filter((p) => /[12]$/.test(p)).length : 0;
   });
   const total = stressed.reduce((a, b) => a + b, 0);
-  if (total < 2) return tokens;
+  if (total < 2) {
+    // Only one stressed syllable: keep just the word(s) that carry it.
+    const onlyStressed = tokens.filter((_, i) => stressed[i] > 0);
+    return onlyStressed.length ? onlyStressed : tokens;
+  }
 
   const target = total - 2; // index of the second-to-last stressed syllable
   let before = 0;
@@ -461,7 +465,8 @@ function analyzeSong(text) {
     if (!line.tokens.length) continue;
     const prefix = bySection ? `${line.sectionId}|` : "";
     for (const t of line.tokens) {
-      const key = unitKey([t.text], "word", close);
+      // Single-word rhymes are the "Last word" rule, so they only run in that mode.
+      const key = depth === "word" ? unitKey([t.text], "word", close) : null;
       if (key) addUnit(prefix + key, [t], line, t.text.toLowerCase(), 1);
       // Assonance: same stressed vowel, any ending. Priority 0 so full rhymes keep their own color.
       if (assonance) {
@@ -474,7 +479,7 @@ function analyzeSong(text) {
       const win = line.tokens.slice(-windowSize);
       const key = unitKey(win.map((t) => t.text), depth, close);
       if (key) {
-        const shown = depth === "syllable" ? stressedSpan(win) : win;
+        const shown = depth === "word" ? win : stressedSpan(win);
         addUnit(prefix + key, shown, line, shown.map((t) => t.text.toLowerCase()).join(" "), 2);
       }
     }

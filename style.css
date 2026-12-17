@@ -264,6 +264,14 @@ a.chip.link { background: #eef2ff; color: #3730a3; }
 .c9 { background: #d6f57e; }  /* lime */
 .c10 { background: #f2a6ff; } /* magenta */
 .c11 { background: #d8c3a5; } /* tan */
+.c12 { background: #7fe3b3; }  /* mint */
+.c13 { background: #ff9585; }  /* coral */
+.c14 { background: #8fd8f5; }  /* sky */
+.c15 { background: #ff8fc4; }  /* hot pink */
+.c16 { background: #c9a6f5; }  /* lavender */
+.c17 { background: #b8d98a; }  /* olive */
+.c18 { background: #ffe066; }  /* gold */
+.c19 { background: #b5d8d6; }  /* pale teal */
 
 /* Shared sound pieces are underlined in their own color instead of filled. */
 /* Thin colored underline. The text itself stays the normal ink color. */
