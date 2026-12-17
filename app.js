@@ -179,7 +179,7 @@ async function analyze(raw) {
 
   try {
     // Exact-match lookup doubles as the dictionary check for spelling.
-    const [entry] = await dm({ sp: word, md: "psfd", max: 1 });
+    const [entry] = await dm({ sp: word, md: "rsfd", max: 1 });
     if (!entry || entry.word !== word) {
       setLabStatus("");
       renderSpelling(word, await spellSuggest(word));
@@ -188,12 +188,12 @@ async function analyze(raw) {
 
     const key = rhymeKey(word);
     const [perfect, close, distant, hidden, starts, ends, assoc, ant, homs] = await Promise.all([
-      soft({ rel_rhy: word, md: "psfd", max: LIMIT }),
-      soft({ rel_nry: word, md: "psfd", max: LIMIT }),
-      soft({ rel_cns: word, md: "psfd", max: LIMIT }),
-      key.length >= 3 ? soft({ sp: `*${key}*`, md: "psfd", max: LIMIT }) : [],
-      soft({ sp: `${word}*`, md: "psfd", max: 40 }),
-      soft({ sp: `*${word}`, md: "psfd", max: 40 }),
+      soft({ rel_rhy: word, md: "rsfd", max: LIMIT }),
+      soft({ rel_nry: word, md: "rsfd", max: LIMIT }),
+      soft({ rel_cns: word, md: "rsfd", max: LIMIT }),
+      key.length >= 3 ? soft({ sp: `*${key}*`, md: "rsfd", max: LIMIT }) : [],
+      soft({ sp: `${word}*`, md: "rsfd", max: 40 }),
+      soft({ sp: `*${word}`, md: "rsfd", max: 40 }),
       soft({ rel_trg: word, md: "f", max: 30 }),
       soft({ rel_ant: word, md: "f", max: 20 }),
       soft({ rel_hom: word, md: "f", max: 20 }),
@@ -318,7 +318,7 @@ async function openDetail(word) {
   el.detail.append(h("p", { class: "status" }, `Loading "${word}"…`));
 
   const [[entry], ant, assoc] = await Promise.all([
-    soft({ sp: word, md: "psfd", max: 1 }),
+    soft({ sp: word, md: "rsfd", max: 1 }),
     soft({ rel_ant: word, md: "f", max: 10 }),
     soft({ rel_trg: word, md: "f", max: 12 }),
   ]);
@@ -532,7 +532,7 @@ function scheduleLookups() {
 
 async function lookupPron(word) {
   try {
-    const [entry] = await dm({ sp: word, md: "p", max: 1 });
+    const [entry] = await dm({ sp: word, md: "r", max: 1 });
     pronCache.set(word, entry && entry.word === word && entry.phonemes ? entry.phonemes : null);
   } catch {
     // Leave it uncached so the next edit retries.

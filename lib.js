@@ -44,7 +44,7 @@ const isVowel = (c) => VOWELS.includes(c);
 // two or more consonants splits after its first letter; a final "-e" after a
 // consonant is silent and joins the previous syllable.
 function splitSyllables(word) {
-  const w = String(word).toLowerCase().replace(/[^a-z]/g, "");
+  const w = spellingForm(word);
   if (!w) return [];
 
   const runs = [];
@@ -82,9 +82,15 @@ function splitSyllables(word) {
   return parts;
 }
 
+// Lowercase letters only, with a leading "y" before a vowel treated as a consonant
+// ("years" -> "ears", "yes" -> "es"), so it isn't mistaken for part of the vowel group.
+function spellingForm(word) {
+  return String(word).toLowerCase().replace(/[^a-z]/g, "").replace(/^y(?=[aeiou])/, "");
+}
+
 // The part of a word that carries its rhyme, by spelling: "light" -> "ight", "cake" -> "ake".
 function rhymeKey(word) {
-  const w = String(word).toLowerCase().replace(/[^a-z]/g, "");
+  const w = spellingForm(word);
   const match = w.match(/[aeiouy]+[^aeiouy]*e?$/);
   return match ? match[0] : w;
 }
