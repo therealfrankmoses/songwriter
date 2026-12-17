@@ -244,10 +244,11 @@ a.chip.link { background: #eef2ff; color: #3730a3; }
   color: var(--muted);
 }
 
+/* No horizontal padding on highlights: padding would push the highlighted text out of line with the typed text. */
 #backdrop mark {
   color: inherit;
   border-radius: 3px;
-  padding: 0 1px;
+  padding: 0;
 }
 
 /* One color per rhyme sound. Twelve hues that stay readable with dark text. */

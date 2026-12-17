@@ -28,7 +28,6 @@ const el = {
   depth: $("depth"),
   closeVowels: $("close-vowels"),
   sharedMode: $("shared-mode"),
-  unknown: $("unknown-words"),
   checkSpelling: $("check-spelling"),
   copySong: $("copy-song"),
   clearSong: $("clear-song"),
@@ -568,20 +567,6 @@ function buildBackdrop(text, highlights) {
   return html + (text.endsWith("\n") ? " " : "");
 }
 
-function renderUnknown() {
-  const words = new Set();
-  for (const m of el.editor.value.matchAll(WORD_RE)) {
-    const w = m[0].replace(/'/g, "").toLowerCase();
-    if (w && pronCache.get(w) === null) words.add(w);
-  }
-  el.unknown.innerHTML = "";
-  if (words.size) {
-    el.unknown.append(
-      muted(`Not in the pronunciation dictionary, so these are matched by spelling only: ${[...words].slice(0, 25).join(", ")}`)
-    );
-  }
-}
-
 function renderEditor() {
   const text = el.editor.value;
   const analysis = analyzeSong(text);
@@ -592,7 +577,6 @@ function renderEditor() {
   );
   el.backdrop.innerHTML = buildBackdrop(text, [...rhyme, ...pieces]);
   el.backdrop.scrollTop = el.editor.scrollTop;
-  renderUnknown();
   saveSong();
 }
 
