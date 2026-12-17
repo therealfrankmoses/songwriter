@@ -401,6 +401,30 @@ function unitKey(words, depth, close = false) {
   return key.length >= 3 ? `~${key}` : null;
 }
 
+// Multisyllable: of the words at a line's end, keep only those that carry a stressed syllable,
+// starting from the word that holds the second-to-last stressed syllable.
+// Unstressed filler like "for" in "die for less" is left out of the highlight.
+function stressedSpan(tokens) {
+  const stressed = tokens.map((t) => {
+    const phones = phonemesFor(t.text.replace(/'/g, "").toLowerCase());
+    return phones ? phones.filter((p) => /[12]$/.test(p)).length : 0;
+  });
+  const total = stressed.reduce((a, b) => a + b, 0);
+  if (total < 2) return tokens;
+
+  const target = total - 2; // index of the second-to-last stressed syllable
+  let before = 0;
+  let startWord = 0;
+  for (let w = 0; w < tokens.length; w++) {
+    if (before + stressed[w] > target) {
+      startWord = w;
+      break;
+    }
+    before += stressed[w];
+  }
+  return tokens.slice(startWord).filter((_, k) => stressed[startWord + k] > 0);
+}
+
 // Find rhyming words anywhere in the song, group them by sound, and assign a color per sound.
 // Every word is checked against the others (so "light" inside a line can rhyme with "night").
 // When the rhyme type covers more than one word, the line's ending phrase is checked as well.
@@ -449,7 +473,10 @@ function analyzeSong(text) {
     if (windowSize > 1) {
       const win = line.tokens.slice(-windowSize);
       const key = unitKey(win.map((t) => t.text), depth, close);
-      if (key) addUnit(prefix + key, win, line, win.map((t) => t.text.toLowerCase()).join(" "), 2);
+      if (key) {
+        const shown = depth === "syllable" ? stressedSpan(win) : win;
+        addUnit(prefix + key, shown, line, shown.map((t) => t.text.toLowerCase()).join(" "), 2);
+      }
     }
   }
 
